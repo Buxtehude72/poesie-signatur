@@ -48,7 +48,7 @@
 <body>
   <header>
     <h1>Poesie-Signatur · Redaktion</h1>
-    <div class="who"><span id="who"></span> <button id="logout" class="hidden">Abmelden</button></div>
+    <div class="who"><span id="who"></span> <button id="changePw" class="hidden">Passwort ändern</button> <button id="logout" class="hidden">Abmelden</button></div>
   </header>
 
   <main>
@@ -61,17 +61,43 @@
     <!-- Login -->
     <div id="loginView" class="card login hidden">
       <h2>Anmelden</h2>
-      <p>Nur Mitglieder des Redaktionskreises können Gedichte einpflegen. Du erhältst einen Anmeldelink per E-Mail.</p>
-      <label for="email">E-Mail-Adresse</label>
-      <input type="email" id="email" autocomplete="email">
-      <div class="row"><button class="primary" id="sendLink">Anmeldelink senden</button></div>
+      <p>Nur Mitglieder des Redaktionskreises können Gedichte einpflegen.</p>
+      <form id="loginForm" onsubmit="return false">
+        <label for="email">E-Mail-Adresse</label>
+        <input type="email" id="email" autocomplete="username">
+        <label for="password">Passwort</label>
+        <input type="password" id="password" autocomplete="current-password">
+        <div class="row"><button class="primary" id="pwLogin" type="submit">Anmelden</button></div>
+      </form>
       <div id="loginMsg" class="hint"></div>
+      <p class="hint" style="margin-top:18px;border-top:1px solid var(--line);padding-top:12px">
+        Noch kein Passwort oder vergessen?<br>
+        <a href="#" id="sendLink">Anmeldelink per E-Mail schicken</a>. Nach der Anmeldung kannst du ein (neues) Passwort festlegen.
+      </p>
     </div>
 
     <!-- Kein Zugriff -->
     <div id="deniedView" class="card login hidden">
       <h2>Kein Redaktionszugang</h2>
       <p>Du bist angemeldet, deine Adresse steht aber nicht im Redaktionskreis. Bitte wende dich an die Person, die die Gedichtbibliothek betreut.</p>
+    </div>
+
+    <!-- Passwort festlegen / ändern -->
+    <div id="pwPanel" class="card hidden" style="margin-bottom:24px;max-width:520px">
+      <h2 id="pwTitle">Passwort festlegen</h2>
+      <p id="pwIntro" class="hint" style="margin-top:0">Lege ein Passwort fest. Danach meldest du dich mit E-Mail und Passwort an und brauchst den Link per E-Mail nur noch, wenn du das Passwort vergessen hast.</p>
+      <form onsubmit="return false">
+        <input type="text" autocomplete="username" id="pwUser" style="display:none">
+        <label for="newPw">Neues Passwort (mindestens 8 Zeichen)</label>
+        <input type="password" id="newPw" autocomplete="new-password">
+        <label for="newPw2">Passwort wiederholen</label>
+        <input type="password" id="newPw2" autocomplete="new-password">
+        <div class="row">
+          <button class="primary" id="savePw" type="submit">Passwort speichern</button>
+          <button id="laterPw" type="button">Später</button>
+        </div>
+      </form>
+      <div id="pwMsg" class="hint"></div>
     </div>
 
     <!-- Redaktion -->
@@ -126,9 +152,16 @@
 
   <script>
     function $(id) { return document.getElementById(id); }
-    function show(id) { ["noConfig", "loginView", "deniedView", "appView"].forEach(function (v) { $(v).classList.toggle("hidden", v !== id); }); }
+    function show(id) {
+      ["noConfig", "loginView", "deniedView", "appView"].forEach(function (v) { $(v).classList.toggle("hidden", v !== id); });
+      if (id !== "appView") $("pwPanel").classList.add("hidden");
+      $("changePw").classList.toggle("hidden", id !== "appView");
+    }
 
     var db = null;
+    // Wurde die Seite über einen Anmeldelink aus der E-Mail geöffnet? (vor createClient prüfen,
+    // weil Supabase die Adresse danach bereinigt)
+    var recoveryLogin = /access_token|code=|token_hash/.test(location.hash + location.search);
     var poems = [];
     var editingId = null;
     var thisWeek = getWeekCounter(new Date());
@@ -163,6 +196,9 @@
         var r = await db.rpc("is_editor");
         if (r.error || !r.data) { show("deniedView"); return; }
         show("appView");
+        // Noch kein Passwort festgelegt (oder gerade per "vergessen"-Link angemeldet)? → Hinweis zeigen
+        var meta = session.user.user_metadata || {};
+        if (!meta.has_password || recoveryLogin) openPwPanel(!meta.has_password);
         await loadPoems();
         appUser = session.user.email;
         if (!restoreDraft()) resetForm();
@@ -171,18 +207,63 @@
       }
     }
 
-    $("sendLink").onclick = async function () {
+    $("pwLogin").onclick = async function () {
       var email = $("email").value.trim();
-      if (!email) return;
-      $("sendLink").disabled = true;
+      var pw = $("password").value;
+      if (!email || !pw) { $("loginMsg").textContent = "Bitte E-Mail-Adresse und Passwort eingeben."; return; }
+      $("pwLogin").disabled = true;
+      $("loginMsg").textContent = "";
+      var r = await db.auth.signInWithPassword({ email: email, password: pw });
+      $("pwLogin").disabled = false;
+      if (r.error) {
+        $("loginMsg").textContent = /invalid/i.test(r.error.message)
+          ? "E-Mail-Adresse oder Passwort falsch. Noch kein Passwort festgelegt? Dann unten den Anmeldelink anfordern."
+          : "Fehler: " + r.error.message;
+      }
+    };
+
+    $("sendLink").onclick = async function (e) {
+      e.preventDefault();
+      var email = $("email").value.trim();
+      if (!email) { $("loginMsg").textContent = "Bitte oben zuerst deine E-Mail-Adresse eingeben."; return; }
+      $("loginMsg").textContent = "Wird gesendet …";
       var r = await db.auth.signInWithOtp({
         email: email,
         options: { emailRedirectTo: location.origin + location.pathname }
       });
-      $("sendLink").disabled = false;
       $("loginMsg").textContent = r.error
         ? "Fehler: " + r.error.message
         : "Link verschickt – bitte Postfach prüfen und den Link in diesem Browser öffnen.";
+    };
+
+    function openPwPanel(firstTime) {
+      $("pwTitle").textContent = firstTime ? "Passwort festlegen" : "Passwort ändern";
+      $("pwIntro").classList.toggle("hidden", !firstTime);
+      $("newPw").value = ""; $("newPw2").value = ""; $("pwMsg").textContent = "";
+      $("pwUser").value = appUser || $("who").textContent;
+      $("pwPanel").classList.remove("hidden");
+    }
+
+    $("changePw").onclick = function () { openPwPanel(false); $("newPw").focus(); };
+    $("laterPw").onclick = function () { $("pwPanel").classList.add("hidden"); };
+
+    $("savePw").onclick = async function () {
+      var a = $("newPw").value, b = $("newPw2").value;
+      if (a.length < 8) { $("pwMsg").textContent = "Bitte mindestens 8 Zeichen verwenden."; return; }
+      if (a !== b) { $("pwMsg").textContent = "Die beiden Passwörter stimmen nicht überein."; return; }
+      $("savePw").disabled = true;
+      var r = await db.auth.updateUser({ password: a, data: { has_password: true } });
+      $("savePw").disabled = false;
+      if (r.error) {
+        $("pwMsg").textContent = /reauth|recent/i.test(r.error.message)
+          ? "Aus Sicherheitsgründen bitte zuerst abmelden, per Anmeldelink neu anmelden und dann das Passwort setzen."
+          : "Fehler: " + r.error.message;
+        return;
+      }
+      recoveryLogin = false;
+      $("pwMsg").textContent = "";
+      $("pwPanel").classList.add("hidden");
+      $("msg").textContent = "Passwort gespeichert ✓ – künftig mit E-Mail und Passwort anmelden.";
     };
 
     $("logout").onclick = function () { db.auth.signOut(); };
