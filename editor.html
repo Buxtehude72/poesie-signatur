@@ -119,14 +119,24 @@
         <div class="three">
           <div><label for="f_author">Autor:in</label><input type="text" id="f_author"></div>
           <div><label for="f_year">Jahr</label><input type="text" id="f_year" placeholder="z. B. 1827"></div>
-          <div><label for="f_epoch">Epoche</label><input type="text" id="f_epoch" list="epochs"></div>
+          <div><label for="f_epoch">Epoche</label><input type="text" id="f_epoch" list="epochs_de"></div>
         </div>
-        <datalist id="epochs">
-          <option>Mittelalter</option><option>Barock</option><option>Aufklärung</option>
-          <option>Sturm und Drang</option><option>Weimarer Klassik</option><option>Romantik</option>
+        <datalist id="epochs_de">
+          <option>Mittelalter</option><option>Renaissance</option><option>Barock</option><option>Aufklärung</option>
+          <option>Empfindsamkeit</option><option>Sturm und Drang</option><option>Weimarer Klassik</option><option>Romantik</option>
           <option>Biedermeier</option><option>Vormärz</option><option>Poetischer Realismus</option>
           <option>Naturalismus</option><option>Jahrhundertwende</option><option>Moderne</option>
-          <option>Expressionismus</option>
+          <option>Expressionismus</option><option>Dadaismus</option>
+        </datalist>
+        <datalist id="epochs_fr">
+          <option>Moyen Âge</option><option>Renaissance</option><option>Baroque</option><option>Classicisme</option>
+          <option>Lumières</option><option>Romantisme</option><option>Parnasse</option><option>Symbolisme</option>
+          <option>Décadentisme</option><option>Modernité</option><option>Surréalisme</option>
+        </datalist>
+        <datalist id="epochs_en">
+          <option>Middle Ages</option><option>Renaissance</option><option>Metaphysical poetry</option><option>Restoration</option>
+          <option>Augustan</option><option>Romanticism</option><option>American Romanticism</option><option>Victorian</option>
+          <option>Pre-Raphaelite</option><option>Irish Literary Revival</option><option>Georgian poetry</option><option>Modernism</option>
         </datalist>
         <div class="hint">Unbekanntes einfach leer lassen.</div>
         <label for="f_language">Sprache</label>
@@ -372,6 +382,7 @@
       $("f_text").value = v.text || "";
       $("f_active").checked = v.active !== false;
       $("f_language").value = v.language || "de";
+      updateEpochList();
       saveDraft();
       renderPreview();
       $("msg").textContent = "Ungespeicherter Entwurf wiederhergestellt.";
@@ -384,6 +395,7 @@
       ["f_title", "f_author", "f_year", "f_epoch", "f_text"].forEach(function (id) { $(id).value = ""; });
       $("f_active").checked = true;
       $("f_language").value = "de";
+      updateEpochList();
       $("formTitle").textContent = "Neues Gedicht";
       $("deleteBtn").classList.add("hidden");
       $("msg").textContent = "";
@@ -410,6 +422,7 @@
       $("f_text").value = p.text || "";
       $("f_active").checked = p.active;
       $("f_language").value = p.language || "de";
+      updateEpochList();
       $("formTitle").textContent = "Gedicht bearbeiten";
       $("deleteBtn").classList.remove("hidden");
       $("msg").textContent = "Erfasst " + new Date(p.created_at).toLocaleDateString("de-CH") +
@@ -474,7 +487,11 @@
       $(id).addEventListener("input", function () { renderPreview(); saveDraft(); });
     });
     $("f_active").addEventListener("change", saveDraft);
-    $("f_language").addEventListener("change", saveDraft);
+    // Epochen-Vorschläge passend zur gewählten Sprache
+    function updateEpochList() {
+      $("f_epoch").setAttribute("list", "epochs_" + ($("f_language").value || "de"));
+    }
+    $("f_language").addEventListener("change", function () { updateEpochList(); saveDraft(); });
   </script>
 </body>
 </html>
