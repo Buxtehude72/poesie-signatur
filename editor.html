@@ -129,6 +129,12 @@
           <option>Expressionismus</option>
         </datalist>
         <div class="hint">Unbekanntes einfach leer lassen.</div>
+        <label for="f_language">Sprache</label>
+        <select id="f_language" style="padding:7px 9px;border:1px solid var(--line);border-radius:4px;font:inherit;background:#fff">
+          <option value="de">Deutsch</option>
+          <option value="fr">Français</option>
+          <option value="en">English</option>
+        </select>
         <label for="f_text">Text *</label>
         <textarea id="f_text" placeholder="Eine Zeile pro Vers, Leerzeile zwischen Strophen"></textarea>
         <div class="hint">Bitte nur gemeinfreie Texte: Verfasser:in seit über 70 Jahren verstorben oder unbekannt.</div>
@@ -270,7 +276,7 @@
 
     async function loadPoems() {
       var r = await db.from("poems")
-        .select("id,title,author,year,epoch,text,active,created_at,updated_at")
+        .select("id,title,author,year,epoch,text,language,active,created_at,updated_at")
         .order("id", { ascending: true });
       if (r.error) { $("msg").textContent = "Fehler beim Laden: " + r.error.message; return; }
       poems = r.data;
@@ -283,30 +289,35 @@
       renderList();
     }
 
-    function currentPoemId() {
-      var active = poems.filter(function (p) { return p.active; });
-      if (!active.length) return null;
-      return selectPoem(active, thisWeek, 0).id;
+    // Gedicht dieser Woche je Sprache (für Signaturen mit nur einer Sprache)
+    function currentPoemIds() {
+      var ids = {};
+      ["de", "fr", "en"].forEach(function (l) {
+        var list = poems.filter(function (p) { return p.active && (p.language || "de") === l; });
+        if (list.length) ids[selectPoem(list, thisWeek, 0).id] = l;
+      });
+      return ids;
     }
 
     function renderList() {
       var q = $("search").value.trim().toLowerCase();
-      var nowId = currentPoemId();
+      var nowIds = currentPoemIds();
       var cutoff = weekStartMs(thisWeek);
       var activeCount = poems.filter(function (p) { return p.active; }).length;
       $("stats").textContent = poems.length + " Gedichte, " + activeCount + " aktiv";
 
       var html = "";
       poems.forEach(function (p) {
-        var hay = [p.title, p.author, p.epoch, p.year].join(" ").toLowerCase();
+        var lang = p.language || "de";
+        var hay = [p.title, p.author, p.epoch, p.year, lang, LANGUAGES[lang]].join(" ").toLowerCase();
         if (q && hay.indexOf(q) === -1) return;
         var badge = "";
         if (!p.active) badge = '<span class="badge b-off">inaktiv</span>';
-        else if (p.id === nowId) badge = '<span class="badge b-now">diese Woche</span>';
+        else if (nowIds[p.id]) badge = '<span class="badge b-now">diese Woche · ' + nowIds[p.id].toUpperCase() + "</span>";
         else if (Date.parse(p.created_at) >= cutoff) badge = '<span class="badge b-new">ab nächster Woche</span>';
         html += '<div class="item' + (p.id === editingId ? " sel" : "") + '" data-id="' + p.id + '">' +
           "<div><div class=\"t\">" + escapeHtml(p.title) + "</div>" +
-          '<div class="m">' + escapeHtml(poemMetaLine(p)) + "</div></div>" + badge + "</div>";
+          '<div class="m">' + lang.toUpperCase() + " · " + escapeHtml(poemMetaLine(p)) + "</div></div>" + badge + "</div>";
       });
       $("list").innerHTML = html || '<p class="hint">Keine Treffer.</p>';
       Array.prototype.forEach.call(document.querySelectorAll(".item"), function (el) {
@@ -322,6 +333,7 @@
         year: v("f_year"),
         epoch: v("f_epoch"),
         text: $("f_text").value.replace(/\s+$/, "").replace(/^\s*\n/, ""),
+        language: $("f_language").value,
         active: $("f_active").checked
       };
     }
@@ -359,6 +371,7 @@
       $("f_epoch").value = v.epoch || "";
       $("f_text").value = v.text || "";
       $("f_active").checked = v.active !== false;
+      $("f_language").value = v.language || "de";
       saveDraft();
       renderPreview();
       $("msg").textContent = "Ungespeicherter Entwurf wiederhergestellt.";
@@ -370,6 +383,7 @@
       editingId = null;
       ["f_title", "f_author", "f_year", "f_epoch", "f_text"].forEach(function (id) { $(id).value = ""; });
       $("f_active").checked = true;
+      $("f_language").value = "de";
       $("formTitle").textContent = "Neues Gedicht";
       $("deleteBtn").classList.add("hidden");
       $("msg").textContent = "";
@@ -395,6 +409,7 @@
       $("f_epoch").value = p.epoch || "";
       $("f_text").value = p.text || "";
       $("f_active").checked = p.active;
+      $("f_language").value = p.language || "de";
       $("formTitle").textContent = "Gedicht bearbeiten";
       $("deleteBtn").classList.remove("hidden");
       $("msg").textContent = "Erfasst " + new Date(p.created_at).toLocaleDateString("de-CH") +
@@ -459,6 +474,7 @@
       $(id).addEventListener("input", function () { renderPreview(); saveDraft(); });
     });
     $("f_active").addEventListener("change", saveDraft);
+    $("f_language").addEventListener("change", saveDraft);
   </script>
 </body>
 </html>

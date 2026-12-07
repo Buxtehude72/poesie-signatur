@@ -58,6 +58,12 @@
     <option value="below">Unter den Kontaktangaben</option>
     <option value="above">Über den Kontaktangaben</option>
   </select>
+  <label>Sprachen der Gedichte</label>
+  <div id="langBox" style="display:flex;gap:14px;flex-wrap:wrap">
+    <label class="check" style="margin-top:2px"><input type="checkbox" value="de"> Deutsch</label>
+    <label class="check" style="margin-top:2px"><input type="checkbox" value="fr"> Français</label>
+    <label class="check" style="margin-top:2px"><input type="checkbox" value="en"> English</label>
+  </div>
   <label class="check"><input type="checkbox" id="disableOutlookSignature"> Normale Outlook-Signatur in neuen Mails ersetzen</label>
   <label class="check"><input type="checkbox" id="useShownPoem"> Das oben angezeigte Gedicht ab sofort als „diese Woche“ verwenden</label>
 
@@ -79,13 +85,18 @@
       var s = loadSettings();
       FIELDS.forEach(function (f) { s[f] = $(f).value.trim(); });
       s.disableOutlookSignature = $("disableOutlookSignature").checked;
+      var langs = [];
+      Array.prototype.forEach.call(document.querySelectorAll("#langBox input"), function (cb) {
+        if (cb.checked) langs.push(cb.value);
+      });
+      s.languages = langs.length ? langs : ["de"];
       return s;
     }
 
     function renderPreview() {
       var d = new Date();
       d.setDate(d.getDate() + viewOffset * 7);
-      var poem = getPoemForDate(new Date(), viewOffset, poemList);
+      var poem = getPoemForDate(new Date(), viewOffset, poemList, getLanguages(currentFormSettings()));
       $("preview").innerHTML = buildSignatureHtml(poem, currentFormSettings());
       $("weekLabel").textContent = (viewOffset === 0 ? "Diese Woche" : (viewOffset > 0 ? "+" : "") + viewOffset + " Wo.") +
         " · KW " + getIsoWeek(d);
@@ -112,6 +123,14 @@
       var s = loadSettings();
       FIELDS.forEach(function (f) { $(f).value = s[f] || ""; });
       $("disableOutlookSignature").checked = !!s.disableOutlookSignature;
+      var langs = getLanguages(s);
+      Array.prototype.forEach.call(document.querySelectorAll("#langBox input"), function (cb) {
+        cb.checked = langs.indexOf(cb.value) !== -1;
+        cb.addEventListener("change", function () {
+          if (!document.querySelector("#langBox input:checked")) { cb.checked = true; status("Mindestens eine Sprache wählen."); }
+          renderPreview();
+        });
+      });
       renderPreview();
       loadLibrary(false);
 

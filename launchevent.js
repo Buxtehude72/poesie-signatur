@@ -289,9 +289,34 @@ function getShift() {
   return parseInt(loadSettings().offset, 10) || 0;
 }
 
+/* ------------------------------------------------------------------
+ * Sprachen: "de", "fr", "en".  Jede Person wählt in der Seitenleiste,
+ * welche Sprachen in ihrer Signatur vorkommen dürfen.
+ * ------------------------------------------------------------------ */
+var LANGUAGES = { de: "Deutsch", fr: "Français", en: "English" };
+
+function getLanguages(settings) {
+  var langs = (settings || loadSettings()).languages;
+  var out = [];
+  if (langs && langs.length) {
+    for (var i = 0; i < langs.length; i++) if (LANGUAGES[langs[i]]) out.push(langs[i]);
+  }
+  return out.length ? out : ["de"];
+}
+
+/* Gedichte der gewählten Sprachen; gibt es keine, alle (damit nie leer) */
+function filterLanguages(list, langs) {
+  langs = langs || getLanguages();
+  var out = [];
+  for (var i = 0; i < list.length; i++) {
+    if (langs.indexOf(list[i].language || "de") !== -1) out.push(list[i]);
+  }
+  return out.length ? out : list;
+}
+
 /* Synchron, für Vorschau: list weglassen = eingebaute Gedichte */
-function getPoemForDate(date, offset, list) {
-  return selectPoem(list || POEMS, getWeekCounter(date) + (offset || 0), getShift());
+function getPoemForDate(date, offset, list, langs) {
+  return selectPoem(filterLanguages(list || POEMS, langs), getWeekCounter(date) + (offset || 0), getShift());
 }
 
 /* ------------------------------------------------------------------
@@ -314,7 +339,7 @@ function fetchPoemList(callback) {
   }
   try {
     var url = POESIE_CONFIG.supabaseUrl.replace(/\/$/, "") +
-      "/rest/v1/poems?select=id,title,author,year,epoch,text,created_at&active=eq.true&order=id.asc";
+      "/rest/v1/poems?select=id,title,author,year,epoch,text,language,created_at&active=eq.true&order=id.asc";
     var xhr = new XMLHttpRequest();
     xhr.open("GET", url, true);
     xhr.setRequestHeader("apikey", POESIE_CONFIG.supabaseKey);
@@ -348,24 +373,26 @@ function fetchPoemList(callback) {
 function getCurrentPoem(callback, forceRefresh) {
   var week = getWeekCounter(new Date());
   var shift = getShift();
+  var langs = getLanguages();
+  var langKey = langs.join(",");
   var cache = null;
   try { cache = Office.context.roamingSettings.get(CACHE_KEY); } catch (e) { /* keine Settings */ }
 
-  if (!forceRefresh && isDatabaseConfigured() && cache && cache.week === week && cache.shift === shift && cache.poem) {
+  if (!forceRefresh && isDatabaseConfigured() && cache && cache.week === week && cache.shift === shift && cache.langs === langKey && cache.poem) {
     callback(cache.poem, "cache");
     return;
   }
 
   fetchPoemList(function (list) {
     if (list) {
-      var poem = selectPoem(list, week, shift);
+      var poem = selectPoem(filterLanguages(list, langs), week, shift);
       try {
-        Office.context.roamingSettings.set(CACHE_KEY, { week: week, shift: shift, poem: poem });
+        Office.context.roamingSettings.set(CACHE_KEY, { week: week, shift: shift, langs: langKey, poem: poem });
         Office.context.roamingSettings.saveAsync(function () {});
       } catch (e) { /* Cache ist optional */ }
       callback(poem, "db");
     } else {
-      callback(selectPoem(POEMS, week, shift), "builtin");
+      callback(selectPoem(filterLanguages(POEMS, langs), week, shift), "builtin");
     }
   });
 }
@@ -383,6 +410,7 @@ var DEFAULT_SETTINGS = {
   website: "",
   disableOutlookSignature: true,
   poemPosition: "below", // "below" | "above"
+  languages: ["de"],      // Auswahl aus "de", "fr", "en"
   offset: 0
 };
 
