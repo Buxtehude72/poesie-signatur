@@ -187,7 +187,7 @@
       if (r.error) { $("msg").textContent = "Fehler beim Laden: " + r.error.message; return; }
       poems = r.data;
       var a = await db.rpc("poem_authors");
-      if (!a.error && a.data) {
+      if (!a.error && Array.isArray(a.data)) {
         var byId = {};
         a.data.forEach(function (x) { byId[x.id] = x.created_by; });
         poems.forEach(function (p) { p.created_by = byId[p.id]; });
@@ -259,6 +259,13 @@
       renderList();
     }
 
+    // Gleiche Normalisierung wie der Index poems_text_unique in der Datenbank
+    function normalizePoemText(t) {
+      return String(t || "").toLowerCase().replace(/[\s!-\/:-@\[-`{-~–—„“”‚‘’«»…·]/g, "");
+    }
+    function normTitle(t) {
+      return String(t || "").toLowerCase().replace(/[^0-9a-zäöüßàáâéèêëíìîïóòôúùûç]/g, "");
+    }
     function editPoem(id) {
       var p = poems.filter(function (x) { return x.id === id; })[0];
       if (!p) return;
@@ -280,12 +287,35 @@
     $("saveBtn").onclick = async function () {
       var p = formValues();
       if (!p.title || !p.text) { $("msg").textContent = "Titel und Text sind Pflichtfelder."; return; }
+
+      // Doppelte erkennen (gleiche Regel wie in der Datenbank)
+      var others = poems.filter(function (x) { return x.id !== editingId; });
+      var sameText = others.filter(function (x) { return normalizePoemText(x.text) === normalizePoemText(p.text); })[0];
+      if (sameText) {
+        $("msg").textContent = "Dieses Gedicht ist schon in der Bibliothek: „" + sameText.title + "“" +
+          (sameText.active ? "." : " (deaktiviert – dort einfach wieder aktivieren).");
+        return;
+      }
+      var sameTitle = others.filter(function (x) {
+        return normTitle(x.title) === normTitle(p.title) && normTitle(x.author) === normTitle(p.author);
+      })[0];
+      if (sameTitle && !window.confirm(
+        "Es gibt bereits ein Gedicht „" + sameTitle.title + "“" + (sameTitle.author ? " von " + sameTitle.author : "") +
+        ", aber mit anderem Text.\n\nTrotzdem speichern? (Sinnvoll z. B. bei zwei verschiedenen Gedichten mit gleichem Titel.)")) {
+        return;
+      }
+
       $("saveBtn").disabled = true;
       var r = editingId
         ? await db.from("poems").update(p).eq("id", editingId).select("id,created_at").single()
         : await db.from("poems").insert(p).select("id,created_at").single();
       $("saveBtn").disabled = false;
-      if (r.error) { $("msg").textContent = "Fehler: " + r.error.message; return; }
+      if (r.error) {
+        $("msg").textContent = r.error.code === "23505"
+          ? "Dieses Gedicht ist schon in der Bibliothek (gleicher Text)."
+          : "Fehler: " + r.error.message;
+        return;
+      }
       await loadPoems();
       editPoem(r.data.id);
       $("msg").textContent = Date.parse(r.data.created_at) >= weekStartMs(thisWeek)
