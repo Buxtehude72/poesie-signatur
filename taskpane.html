@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Poesie-Signatur</title>
+  <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+  <script src="launchevent.js"></script>
+  <style>
+    :root { --gold: #a8894f; --ink: #2b2b2b; --muted: #777; --line: #e3ddd0; }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 16px; font-family: "Segoe UI", system-ui, sans-serif; color: var(--ink); font-size: 13px; background: #fcfbf8; }
+    h1 { font-family: Georgia, serif; font-size: 20px; font-weight: normal; margin: 0 0 2px; }
+    .sub { color: var(--muted); margin: 0 0 16px; }
+    h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--gold); margin: 20px 0 8px; }
+    label { display: block; margin: 8px 0 3px; font-weight: 600; font-size: 12px; }
+    input[type=text], select { width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 4px; font: inherit; background: #fff; }
+    .check { display: flex; gap: 8px; align-items: flex-start; margin-top: 10px; font-weight: normal; }
+    .row { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+    button { padding: 7px 12px; border-radius: 4px; border: 1px solid var(--gold); background: #fff; color: var(--ink); font: inherit; cursor: pointer; }
+    button.primary { background: var(--gold); color: #fff; }
+    .preview { background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; margin-top: 6px; }
+    .nav { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; color: var(--muted); }
+    .nav button { padding: 2px 10px; }
+    #status { margin-top: 12px; min-height: 18px; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <h1>Poesie-Signatur</h1>
+  <p class="sub">Jede Woche ein neues Gedicht in deiner Signatur.</p>
+
+  <h2>Vorschau</h2>
+  <div class="nav">
+    <button id="prev" title="Vorherige Woche">‹</button>
+    <span id="weekLabel"></span>
+    <button id="next" title="Nächste Woche">›</button>
+  </div>
+  <div class="preview" id="preview"></div>
+  <div class="nav"><span id="source"></span><button id="reload" title="Gedichte neu aus der Bibliothek laden">↻ neu laden</button></div>
+
+  <h2>Deine Angaben</h2>
+  <label for="greeting">Grussformel</label>
+  <input type="text" id="greeting">
+  <label for="name">Name</label>
+  <input type="text" id="name">
+  <label for="position">Funktion</label>
+  <input type="text" id="position">
+  <label for="company">Firma</label>
+  <input type="text" id="company">
+  <label for="phone">Telefon</label>
+  <input type="text" id="phone">
+  <label for="website">Website</label>
+  <input type="text" id="website">
+
+  <h2>Optionen</h2>
+  <label for="poemPosition">Gedicht platzieren</label>
+  <select id="poemPosition">
+    <option value="below">Unter den Kontaktangaben</option>
+    <option value="above">Über den Kontaktangaben</option>
+  </select>
+  <label class="check"><input type="checkbox" id="disableOutlookSignature"> Normale Outlook-Signatur in neuen Mails ersetzen</label>
+  <label class="check"><input type="checkbox" id="useShownPoem"> Das oben angezeigte Gedicht ab sofort als „diese Woche“ verwenden</label>
+
+  <div class="row">
+    <button class="primary" id="save">Speichern</button>
+    <button id="insert">Jetzt in diese Mail einfügen</button>
+  </div>
+  <div id="status"></div>
+
+  <script>
+    var viewOffset = 0;
+    var poemList = null; // null = eingebaute Gedichte
+    var FIELDS = ["greeting", "name", "position", "company", "phone", "website", "poemPosition"];
+
+    function $(id) { return document.getElementById(id); }
+    function status(msg) { $("status").textContent = msg; }
+
+    function currentFormSettings() {
+      var s = loadSettings();
+      FIELDS.forEach(function (f) { s[f] = $(f).value.trim(); });
+      s.disableOutlookSignature = $("disableOutlookSignature").checked;
+      return s;
+    }
+
+    function renderPreview() {
+      var d = new Date();
+      d.setDate(d.getDate() + viewOffset * 7);
+      var poem = getPoemForDate(new Date(), viewOffset, poemList);
+      $("preview").innerHTML = buildSignatureHtml(poem, currentFormSettings());
+      $("weekLabel").textContent = (viewOffset === 0 ? "Diese Woche" : (viewOffset > 0 ? "+" : "") + viewOffset + " Wo.") +
+        " · KW " + getIsoWeek(d);
+      $("useShownPoem").parentNode.style.display = viewOffset === 0 ? "none" : "flex";
+      $("useShownPoem").checked = false;
+    }
+
+    function loadLibrary(force) {
+      $("source").textContent = isDatabaseConfigured() ? "Lade Bibliothek …" : "Eingebaute Gedichte";
+      if (!isDatabaseConfigured()) return;
+      fetchPoemList(function (list) {
+        poemList = list;
+        $("source").textContent = list
+          ? "Bibliothek: " + list.length + " Gedichte"
+          : "Bibliothek nicht erreichbar – eingebaute Gedichte";
+        if (force && list) {
+          getCurrentPoem(function () { status("Gedicht der Woche aktualisiert ✓"); }, true);
+        }
+        renderPreview();
+      });
+    }
+
+    Office.onReady(function () {
+      var s = loadSettings();
+      FIELDS.forEach(function (f) { $(f).value = s[f] || ""; });
+      $("disableOutlookSignature").checked = !!s.disableOutlookSignature;
+      renderPreview();
+      loadLibrary(false);
+
+      $("reload").onclick = function () { loadLibrary(true); };
+      FIELDS.forEach(function (f) { $(f).addEventListener("input", renderPreview); });
+      $("prev").onclick = function () { viewOffset--; renderPreview(); };
+      $("next").onclick = function () { viewOffset++; renderPreview(); };
+
+      $("save").onclick = function () {
+        var s = currentFormSettings();
+        if ($("useShownPoem").checked) {
+          s.offset = (parseInt(s.offset, 10) || 0) + viewOffset;
+          viewOffset = 0;
+        }
+        saveSettings(s, function (ok, err) {
+          status(ok ? "Gespeichert ✓" : "Fehler beim Speichern: " + (err && err.message));
+          renderPreview();
+        });
+      };
+
+      $("insert").onclick = function () {
+        var item = Office.context.mailbox.item;
+        if (!item || !item.body || !item.body.setSignatureAsync) {
+          status("Bitte zuerst eine neue Mail öffnen.");
+          return;
+        }
+        saveSettings(currentFormSettings(), function () {
+          insertSignature(item, function (ok, err, poem) {
+            status(ok ? "Eingefügt: „" + poem.title + "“" : "Fehler: " + (err && err.message));
+          });
+        });
+      };
+    });
+  </script>
+</body>
+</html>

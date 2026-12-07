@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Poesie-Signatur · Redaktion</title>
+  <link rel="icon" href="assets/icon-32.png">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="launchevent.js"></script>
+  <style>
+    :root { --gold: #a8894f; --ink: #2b2b2b; --muted: #777; --line: #e3ddd0; --bg: #fcfbf8; --danger: #a33; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; color: var(--ink); background: var(--bg); font-size: 14px; }
+    header { display: flex; justify-content: space-between; align-items: center; padding: 14px 24px; border-bottom: 1px solid var(--line); background: #fff; }
+    header h1 { font-family: Georgia, serif; font-weight: normal; font-size: 22px; margin: 0; }
+    header .who { color: var(--muted); font-size: 13px; }
+    main { max-width: 1100px; margin: 0 auto; padding: 24px; }
+    .card { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 20px; }
+    .login { max-width: 420px; margin: 60px auto; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: start; }
+    @media (max-width: 820px) { .grid { grid-template-columns: 1fr; } }
+    h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--gold); margin: 0 0 12px; }
+    label { display: block; font-weight: 600; font-size: 12px; margin: 10px 0 4px; }
+    input[type=text], input[type=email], textarea, input[type=search] { width: 100%; padding: 7px 9px; border: 1px solid var(--line); border-radius: 4px; font: inherit; background: #fff; }
+    textarea { min-height: 220px; font-family: Georgia, serif; line-height: 1.5; resize: vertical; }
+    .three { display: grid; grid-template-columns: 2fr 1fr 1.5fr; gap: 10px; }
+    .hint { color: var(--muted); font-size: 12px; margin-top: 4px; }
+    button { padding: 8px 14px; border-radius: 4px; border: 1px solid var(--gold); background: #fff; font: inherit; cursor: pointer; color: var(--ink); }
+    button.primary { background: var(--gold); color: #fff; }
+    button.danger { border-color: var(--danger); color: var(--danger); }
+    button:disabled { opacity: .5; cursor: default; }
+    .row { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; align-items: center; }
+    .list { margin-top: 10px; max-height: 70vh; overflow: auto; border-top: 1px solid var(--line); }
+    .item { padding: 10px 4px; border-bottom: 1px solid var(--line); cursor: pointer; display: flex; justify-content: space-between; gap: 10px; }
+    .item:hover, .item.sel { background: #f6f2e9; }
+    .item .t { font-weight: 600; }
+    .item .m { color: var(--muted); font-size: 12px; }
+    .badge { font-size: 11px; padding: 2px 7px; border-radius: 10px; white-space: nowrap; align-self: center; }
+    .b-now { background: var(--gold); color: #fff; }
+    .b-off { background: #eee; color: #777; }
+    .b-new { background: #e8f0e4; color: #4a6b3c; }
+    .preview { margin-top: 16px; border-top: 1px dashed var(--line); padding-top: 4px; }
+    #msg { min-height: 20px; margin-top: 10px; color: var(--muted); }
+    .hidden { display: none !important; }
+    .stats { color: var(--muted); font-size: 12px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Poesie-Signatur · Redaktion</h1>
+    <div class="who"><span id="who"></span> <button id="logout" class="hidden">Abmelden</button></div>
+  </header>
+
+  <main>
+    <!-- Hinweis, falls nicht konfiguriert -->
+    <div id="noConfig" class="card login hidden">
+      <h2>Noch nicht eingerichtet</h2>
+      <p>In <code>launchevent.js</code> sind noch keine Supabase-Zugangsdaten eingetragen. Siehe README, Abschnitt „Datenbank einrichten“.</p>
+    </div>
+
+    <!-- Login -->
+    <div id="loginView" class="card login hidden">
+      <h2>Anmelden</h2>
+      <p>Nur Mitglieder des Redaktionskreises können Gedichte einpflegen. Du erhältst einen Anmeldelink per E-Mail.</p>
+      <label for="email">E-Mail-Adresse</label>
+      <input type="email" id="email" autocomplete="email">
+      <div class="row"><button class="primary" id="sendLink">Anmeldelink senden</button></div>
+      <div id="loginMsg" class="hint"></div>
+    </div>
+
+    <!-- Kein Zugriff -->
+    <div id="deniedView" class="card login hidden">
+      <h2>Kein Redaktionszugang</h2>
+      <p>Du bist angemeldet, deine Adresse steht aber nicht im Redaktionskreis. Bitte wende dich an die Person, die die Gedichtbibliothek betreut.</p>
+    </div>
+
+    <!-- Redaktion -->
+    <div id="appView" class="grid hidden">
+      <section class="card">
+        <h2>Bibliothek</h2>
+        <input type="search" id="search" placeholder="Suchen nach Titel, Autor, Epoche …">
+        <div class="row" style="justify-content:space-between">
+          <span class="stats" id="stats"></span>
+          <button id="newBtn">+ Neues Gedicht</button>
+        </div>
+        <div class="list" id="list"></div>
+      </section>
+
+      <section class="card">
+        <h2 id="formTitle">Neues Gedicht</h2>
+        <label for="f_title">Titel *</label>
+        <input type="text" id="f_title">
+        <div class="three">
+          <div><label for="f_author">Autor:in</label><input type="text" id="f_author"></div>
+          <div><label for="f_year">Jahr</label><input type="text" id="f_year" placeholder="z. B. 1827"></div>
+          <div><label for="f_epoch">Epoche</label><input type="text" id="f_epoch" list="epochs"></div>
+        </div>
+        <datalist id="epochs">
+          <option>Mittelalter</option><option>Barock</option><option>Aufklärung</option>
+          <option>Sturm und Drang</option><option>Weimarer Klassik</option><option>Romantik</option>
+          <option>Biedermeier</option><option>Vormärz</option><option>Poetischer Realismus</option>
+          <option>Naturalismus</option><option>Jahrhundertwende</option><option>Moderne</option>
+          <option>Expressionismus</option>
+        </datalist>
+        <div class="hint">Unbekanntes einfach leer lassen.</div>
+        <label for="f_text">Text *</label>
+        <textarea id="f_text" placeholder="Eine Zeile pro Vers, Leerzeile zwischen Strophen"></textarea>
+        <div class="hint">Bitte nur gemeinfreie Texte: Verfasser:in seit über 70 Jahren verstorben oder unbekannt.</div>
+        <label style="font-weight:normal;display:flex;gap:8px;align-items:center;margin-top:12px">
+          <input type="checkbox" id="f_active" checked> In der Rotation verwenden
+        </label>
+        <div class="row">
+          <button class="primary" id="saveBtn">Speichern</button>
+          <button id="cancelBtn">Zurücksetzen</button>
+          <span style="flex:1"></span>
+          <button class="danger hidden" id="deleteBtn">Löschen</button>
+        </div>
+        <div id="msg"></div>
+        <div class="preview">
+          <h2 style="margin-top:12px">Vorschau in der Signatur</h2>
+          <div id="preview"></div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    function $(id) { return document.getElementById(id); }
+    function show(id) { ["noConfig", "loginView", "deniedView", "appView"].forEach(function (v) { $(v).classList.toggle("hidden", v !== id); }); }
+
+    var db = null;
+    var poems = [];
+    var editingId = null;
+    var thisWeek = getWeekCounter(new Date());
+
+    if (!isDatabaseConfigured()) {
+      show("noConfig");
+    } else {
+      db = supabase.createClient(POESIE_CONFIG.supabaseUrl, POESIE_CONFIG.supabaseKey);
+      db.auth.onAuthStateChange(function (_event, session) { route(session); });
+      db.auth.getSession().then(function (r) { route(r.data.session); });
+    }
+
+    var routing = false;
+    async function route(session) {
+      if (routing) return;
+      routing = true;
+      try {
+        if (!session) {
+          $("who").textContent = "";
+          $("logout").classList.add("hidden");
+          show("loginView");
+          return;
+        }
+        $("who").textContent = session.user.email;
+        $("logout").classList.remove("hidden");
+        var r = await db.rpc("is_editor");
+        if (r.error || !r.data) { show("deniedView"); return; }
+        show("appView");
+        await loadPoems();
+        resetForm();
+      } finally {
+        routing = false;
+      }
+    }
+
+    $("sendLink").onclick = async function () {
+      var email = $("email").value.trim();
+      if (!email) return;
+      $("sendLink").disabled = true;
+      var r = await db.auth.signInWithOtp({
+        email: email,
+        options: { emailRedirectTo: location.origin + location.pathname }
+      });
+      $("sendLink").disabled = false;
+      $("loginMsg").textContent = r.error
+        ? "Fehler: " + r.error.message
+        : "Link verschickt – bitte Postfach prüfen und den Link in diesem Browser öffnen.";
+    };
+
+    $("logout").onclick = function () { db.auth.signOut(); };
+
+    async function loadPoems() {
+      var r = await db.from("poems")
+        .select("id,title,author,year,epoch,text,active,created_at,updated_at")
+        .order("id", { ascending: true });
+      if (r.error) { $("msg").textContent = "Fehler beim Laden: " + r.error.message; return; }
+      poems = r.data;
+      var a = await db.rpc("poem_authors");
+      if (!a.error && a.data) {
+        var byId = {};
+        a.data.forEach(function (x) { byId[x.id] = x.created_by; });
+        poems.forEach(function (p) { p.created_by = byId[p.id]; });
+      }
+      renderList();
+    }
+
+    function currentPoemId() {
+      var active = poems.filter(function (p) { return p.active; });
+      if (!active.length) return null;
+      return selectPoem(active, thisWeek, 0).id;
+    }
+
+    function renderList() {
+      var q = $("search").value.trim().toLowerCase();
+      var nowId = currentPoemId();
+      var cutoff = weekStartMs(thisWeek);
+      var activeCount = poems.filter(function (p) { return p.active; }).length;
+      $("stats").textContent = poems.length + " Gedichte, " + activeCount + " aktiv";
+
+      var html = "";
+      poems.forEach(function (p) {
+        var hay = [p.title, p.author, p.epoch, p.year].join(" ").toLowerCase();
+        if (q && hay.indexOf(q) === -1) return;
+        var badge = "";
+        if (!p.active) badge = '<span class="badge b-off">inaktiv</span>';
+        else if (p.id === nowId) badge = '<span class="badge b-now">diese Woche</span>';
+        else if (Date.parse(p.created_at) >= cutoff) badge = '<span class="badge b-new">ab nächster Woche</span>';
+        html += '<div class="item' + (p.id === editingId ? " sel" : "") + '" data-id="' + p.id + '">' +
+          "<div><div class=\"t\">" + escapeHtml(p.title) + "</div>" +
+          '<div class="m">' + escapeHtml(poemMetaLine(p)) + "</div></div>" + badge + "</div>";
+      });
+      $("list").innerHTML = html || '<p class="hint">Keine Treffer.</p>';
+      Array.prototype.forEach.call(document.querySelectorAll(".item"), function (el) {
+        el.onclick = function () { editPoem(parseInt(el.getAttribute("data-id"), 10)); };
+      });
+    }
+
+    function formValues() {
+      function v(id) { var x = $(id).value.trim(); return x === "" ? null : x; }
+      return {
+        title: v("f_title"),
+        author: v("f_author"),
+        year: v("f_year"),
+        epoch: v("f_epoch"),
+        text: $("f_text").value.replace(/\s+$/, "").replace(/^\s*\n/, ""),
+        active: $("f_active").checked
+      };
+    }
+
+    function renderPreview() {
+      var p = formValues();
+      if (!p.title && !p.text) { $("preview").innerHTML = '<p class="hint">Erscheint, sobald du tippst.</p>'; return; }
+      var s = loadSettings();
+      s.name = "Vorname Nachname"; s.company = "Beispiel AG"; s.position = ""; s.phone = ""; s.website = "";
+      $("preview").innerHTML = buildSignatureHtml({
+        title: p.title || "(Titel)", author: p.author, year: p.year, epoch: p.epoch, text: p.text || ""
+      }, s);
+    }
+
+    function resetForm() {
+      editingId = null;
+      ["f_title", "f_author", "f_year", "f_epoch", "f_text"].forEach(function (id) { $(id).value = ""; });
+      $("f_active").checked = true;
+      $("formTitle").textContent = "Neues Gedicht";
+      $("deleteBtn").classList.add("hidden");
+      $("msg").textContent = "";
+      renderPreview();
+      renderList();
+    }
+
+    function editPoem(id) {
+      var p = poems.filter(function (x) { return x.id === id; })[0];
+      if (!p) return;
+      editingId = id;
+      $("f_title").value = p.title || "";
+      $("f_author").value = p.author || "";
+      $("f_year").value = p.year || "";
+      $("f_epoch").value = p.epoch || "";
+      $("f_text").value = p.text || "";
+      $("f_active").checked = p.active;
+      $("formTitle").textContent = "Gedicht bearbeiten";
+      $("deleteBtn").classList.remove("hidden");
+      $("msg").textContent = "Erfasst " + new Date(p.created_at).toLocaleDateString("de-CH") +
+        (p.created_by ? " von " + p.created_by : "");
+      renderPreview();
+      renderList();
+    }
+
+    $("saveBtn").onclick = async function () {
+      var p = formValues();
+      if (!p.title || !p.text) { $("msg").textContent = "Titel und Text sind Pflichtfelder."; return; }
+      $("saveBtn").disabled = true;
+      var r = editingId
+        ? await db.from("poems").update(p).eq("id", editingId).select("id,created_at").single()
+        : await db.from("poems").insert(p).select("id,created_at").single();
+      $("saveBtn").disabled = false;
+      if (r.error) { $("msg").textContent = "Fehler: " + r.error.message; return; }
+      await loadPoems();
+      editPoem(r.data.id);
+      $("msg").textContent = Date.parse(r.data.created_at) >= weekStartMs(thisWeek)
+        ? "Gespeichert ✓ – erscheint ab nächster Woche in der Rotation."
+        : "Gespeichert ✓";
+    };
+
+    $("deleteBtn").onclick = async function () {
+      if (!editingId) return;
+      if (!window.confirm("Dieses Gedicht endgültig löschen? (Tipp: „In der Rotation verwenden“ abwählen behält es.)")) return;
+      var r = await db.from("poems").delete().eq("id", editingId);
+      if (r.error) { $("msg").textContent = "Fehler: " + r.error.message; return; }
+      await loadPoems();
+      resetForm();
+      $("msg").textContent = "Gelöscht.";
+    };
+
+    $("newBtn").onclick = resetForm;
+    $("cancelBtn").onclick = function () { editingId ? editPoem(editingId) : resetForm(); };
+    $("search").oninput = renderList;
+    ["f_title", "f_author", "f_year", "f_epoch", "f_text"].forEach(function (id) { $(id).addEventListener("input", renderPreview); });
+  </script>
+</body>
+</html>
