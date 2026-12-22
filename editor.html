@@ -42,6 +42,7 @@
     .preview { margin-top: 16px; border-top: 1px dashed var(--line); padding-top: 4px; }
     #msg { min-height: 20px; margin-top: 10px; color: var(--muted); }
     .hidden { display: none !important; }
+    .tr-meta { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; }
     .stats { color: var(--muted); font-size: 12px; }
   </style>
 </head>
@@ -144,11 +145,7 @@
           <option>Romanticismo</option><option>Scapigliatura</option><option>Verismo</option><option>Classicismo</option>
           <option>Decadentismo</option><option>Crepuscolarismo</option><option>Futurismo</option>
         </datalist>
-        <datalist id="epochs_ar">
-          <option>العصر الجاهلي</option><option>صدر الإسلام</option><option>العصر الأموي</option>
-          <option>العصر العباسي</option><option>الأدب الأندلسي</option><option>عصر النهضة</option>
-          <option>الأدب العربي الحديث</option><option>أدب المهجر</option>
-        </datalist>
+        <datalist id="epochs_ar"></datalist>
         <div class="hint">Unbekanntes einfach leer lassen.</div>
         <label for="f_language">Sprache</label>
         <select id="f_language" style="padding:7px 9px;border:1px solid var(--line);border-radius:4px;font:inherit;background:#fff">
@@ -163,12 +160,16 @@
         <details id="trBox" style="margin-top:12px">
           <summary style="cursor:pointer;font-weight:600;font-size:12px">Übersetzungen (optional)</summary>
           <div class="hint" style="margin:6px 0 2px">Erscheint unter dem Gedicht bei allen, die diese Übersetzungssprache gewählt haben. Bitte nur eigene oder gemeinfreie Übersetzungen.</div>
+          <div class="hint">Unter jeder Übersetzung: Name in lateinischer Schrift und Epoche in der Übersetzungssprache. Bei arabischen Epochen füllt sich das Epochenfeld automatisch.</div>
           <label for="f_tr_de">Deutsch</label>
           <textarea id="f_tr_de" dir="auto" style="min-height:90px"></textarea>
+          <div class="tr-meta"><input type="text" id="f_tra_de" placeholder="Autor:in (lateinische Schrift)"><input type="text" id="f_tre_de" placeholder="Epoche (deutsch)"></div>
           <label for="f_tr_en">English</label>
           <textarea id="f_tr_en" dir="auto" style="min-height:90px"></textarea>
+          <div class="tr-meta"><input type="text" id="f_tra_en" placeholder="Author (Latin script)"><input type="text" id="f_tre_en" placeholder="Period (English)"></div>
           <label for="f_tr_fr">Français</label>
           <textarea id="f_tr_fr" dir="auto" style="min-height:90px"></textarea>
+          <div class="tr-meta"><input type="text" id="f_tra_fr" placeholder="Auteur (écriture latine)"><input type="text" id="f_tre_fr" placeholder="Époque (français)"></div>
         </details>
         <div class="hint">Bitte nur gemeinfreie Texte: Verfasser:in seit über 70 Jahren verstorben oder unbekannt.</div>
         <label style="font-weight:normal;display:flex;gap:8px;align-items:center;margin-top:12px">
@@ -440,13 +441,60 @@
       var out = {};
       TR_LANGS.forEach(function (l) {
         var v = $("f_tr_" + l).value.replace(/\s+$/, "").replace(/^\s*\n/, "");
-        if (v) out[l] = v;
+        if (!v) return;
+        var e = { text: v };
+        var a = $("f_tra_" + l).value.trim(), ep = $("f_tre_" + l).value.trim();
+        if (a) e.author = a;
+        if (ep) e.epoch = ep;
+        out[l] = e;
       });
       return out;
     }
     function writeTranslations(tr) {
-      TR_LANGS.forEach(function (l) { $("f_tr_" + l).value = (tr && tr[l]) || ""; });
+      TR_LANGS.forEach(function (l) {
+        var e = normalizeTranslation(tr && tr[l]) || {};
+        $("f_tr_" + l).value = e.text || "";
+        $("f_tra_" + l).value = e.author || "";
+        $("f_tre_" + l).value = e.epoch || "";
+        $("f_tre_" + l).removeAttribute("data-auto");
+      });
       $("trBox").open = TR_LANGS.some(function (l) { return tr && tr[l]; }) || $("f_language").value === "ar";
+    }
+
+    /* Arabische Epochen: Anzeige mit englischer Bedeutung + Übersetzungen */
+    var ARABIC_EPOCHS = [
+      ["العصر الجاهلي", "Vorislamische Zeit (Dschahiliyya)", "Pre-Islamic era (Jahiliyya)", "Période préislamique (Jâhiliyya)"],
+      ["صدر الإسلام", "Frühislamische Zeit", "Early Islamic period", "Début de l'islam"],
+      ["العصر الأموي", "Umayyadenzeit", "Umayyad era", "Époque omeyyade"],
+      ["العصر العباسي", "Abbasidenzeit", "Abbasid era", "Époque abbasside"],
+      ["الأدب الأندلسي", "Andalusische Literatur", "Andalusian literature", "Littérature andalouse"],
+      ["عصر النهضة", "Nahda (arabische Renaissance)", "Nahda (Arab Renaissance)", "Nahda (Renaissance arabe)"],
+      ["الأدب العربي الحديث", "Moderne arabische Literatur", "Modern Arabic literature", "Littérature arabe moderne"],
+      ["أدب المهجر", "Mahdschar-Literatur (Exil)", "Mahjar (diaspora) literature", "Littérature du Mahjar"]
+    ];
+    (function fillArabicEpochs() {
+      var html = "";
+      ARABIC_EPOCHS.forEach(function (e) {
+        html += '<option value="' + escapeHtml(e[0]) + '" label="' + escapeHtml(e[0] + " – " + e[2]) + '"></option>';
+      });
+      $("epochs_ar").innerHTML = html;
+    })();
+    function epochTranslation(arabic, lang) {
+      var i = { de: 1, en: 2, fr: 3 }[lang];
+      for (var k = 0; k < ARABIC_EPOCHS.length; k++) if (ARABIC_EPOCHS[k][0] === arabic) return ARABIC_EPOCHS[k][i];
+      return null;
+    }
+    // Epoche der Übersetzungen automatisch nachführen (nur leere oder automatisch gesetzte Felder)
+    function syncTranslationEpochs() {
+      var ar = $("f_epoch").value.trim();
+      TR_LANGS.forEach(function (l) {
+        var f = $("f_tre_" + l);
+        var auto = epochTranslation(ar, l);
+        if (auto && (!f.value || f.getAttribute("data-auto") === f.value)) {
+          f.value = auto;
+          f.setAttribute("data-auto", auto);
+        }
+      });
     }
 
     // Gleiche Normalisierung wie der Index poems_text_unique in der Datenbank
@@ -530,8 +578,12 @@
     $("newBtn").onclick = resetForm;
     $("cancelBtn").onclick = function () { editingId ? editPoem(editingId) : resetForm(); };
     $("search").oninput = renderList;
-    ["f_title", "f_author", "f_year", "f_epoch", "f_text", "f_tr_de", "f_tr_en", "f_tr_fr"].forEach(function (id) {
-      $(id).addEventListener("input", function () { renderPreview(); saveDraft(); });
+    ["f_title", "f_author", "f_year", "f_epoch", "f_text", "f_tr_de", "f_tr_en", "f_tr_fr",
+     "f_tra_de", "f_tra_en", "f_tra_fr", "f_tre_de", "f_tre_en", "f_tre_fr"].forEach(function (id) {
+      $(id).addEventListener("input", function () {
+        if (id === "f_epoch" || /^f_tr_/.test(id)) syncTranslationEpochs();
+        renderPreview(); saveDraft();
+      });
     });
     $("f_active").addEventListener("change", saveDraft);
     // Epochen-Vorschläge passend zur gewählten Sprache
