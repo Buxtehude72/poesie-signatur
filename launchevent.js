@@ -299,12 +299,37 @@ var RTL_LANGUAGES = { ar: true };
 /* Übersetzungen: pro Gedicht optional auf Deutsch, Englisch, Französisch */
 var TRANSLATION_LANGUAGES = { de: "Übersetzung", en: "Translation", fr: "Traduction" };
 
+/*
+ * Eine Übersetzung ist entweder ein Text oder ein Objekt
+ * { text, author, epoch }: author = Name in lateinischer Schrift,
+ * epoch = Epoche in der Übersetzungssprache.
+ */
+function normalizeTranslation(v) {
+  if (!v) return null;
+  if (typeof v === "string") v = { text: v };
+  var text = String(v.text || "").replace(/\s+$/, "");
+  if (!text) return null;
+  return { text: text, author: v.author || null, epoch: v.epoch || null };
+}
+
 /* Übersetzung in der gewünschten Sprache, sonst null */
 function pickTranslation(poem, s) {
   var lang = s.translationLang;
   if (!lang || !TRANSLATION_LANGUAGES[lang] || lang === poem.language) return null;
-  var tr = poem.translations && poem.translations[lang];
-  return tr && String(tr).replace(/\s+$/, "") ? { lang: lang, text: String(tr).replace(/\s+$/, "") } : null;
+  var tr = normalizeTranslation(poem.translations && poem.translations[lang]);
+  if (!tr) return null;
+  tr.lang = lang;
+  return tr;
+}
+
+/* Angaben unter der Übersetzung: Name (lateinisch) · Jahr · Epoche (übersetzt) */
+function translationMetaLine(poem, tr) {
+  if (!tr.author && !tr.epoch) return "";
+  var parts = [];
+  if (tr.author) parts.push(tr.author);
+  if (poem.year) parts.push(poem.year);
+  if (tr.epoch) parts.push(tr.epoch);
+  return parts.join(" · ");
 }
 
 function getLanguages(settings) {
@@ -511,18 +536,22 @@ function buildSignatureHtml(poem, s) {
     ? '<div dir="rtl" style="margin:14px 0;padding:8px 12px 8px 0;border-right:2px solid #c9b48a;text-align:right;color:#555;'
     : '<div style="margin:14px 0;padding:8px 0 8px 12px;border-left:2px solid #c9b48a;color:#555;';
   var tr = pickTranslation(poem, s);
+  var trMeta = tr ? translationMetaLine(poem, tr) : "";
   var translationHtml = !tr ? "" :
-    '<p dir="ltr" style="margin:8px 0 0 0;font-size:9pt;line-height:1.5;color:#777;' + (rtl ? "text-align:right;" : "") + '">' +
+    '<div dir="ltr" style="margin:10px 0 0 0;' + (rtl ? "text-align:right;" : "") + '">' +
+    '<p style="margin:0;font-size:9pt;line-height:1.5;color:#777;">' +
     '<span style="font-size:8pt;letter-spacing:.04em;text-transform:uppercase;color:#a8894f;">' +
     TRANSLATION_LANGUAGES[tr.lang] + "</span><br>" +
-    escapeHtml(tr.text).replace(/\n/g, "<br>") + "</p>";
+    escapeHtml(tr.text).replace(/\n/g, "<br>") + "</p>" +
+    (trMeta ? '<p style="margin:4px 0 0 0;font-size:8.5pt;color:#888;">— ' + escapeHtml(trMeta) + "</p>" : "") +
+    "</div>";
   var poemHtml =
     box + font + '">' +
     '<p style="margin:0 0 6px 0;font-size:10.5pt;font-weight:bold;color:#444;">' + escapeHtml(poem.title) + "</p>" +
     '<p style="margin:0;font-size:10pt;font-style:' + (rtl ? "normal" : "italic") + ';line-height:1.6;">' +
     escapeHtml(poem.text).replace(/\n/g, "<br>") + "</p>" +
-    translationHtml +
     '<p style="margin:6px 0 0 0;font-size:8.5pt;color:#888;">' + (rtl ? "" : "— ") + escapeHtml(poemMetaLine(poem)) + "</p>" +
+    translationHtml +
     "</div>";
 
   var body = s.poemPosition === "above" ? poemHtml + contact : contact + poemHtml;
@@ -536,10 +565,13 @@ function buildSignatureText(poem, s) {
   var lines = buildContactLines(s);
   for (var i = 0; i < lines.length; i++) contact.push(lines[i].text);
 
-  var poemLines = ["", "~ " + poem.title + " ~", poem.text];
+  var poemLines = ["", "~ " + poem.title + " ~", poem.text, "— " + poemMetaLine(poem)];
   var tr = pickTranslation(poem, s);
-  if (tr) poemLines.push("", "[" + TRANSLATION_LANGUAGES[tr.lang] + "]", tr.text);
-  poemLines.push("— " + poemMetaLine(poem));
+  if (tr) {
+    poemLines.push("", "[" + TRANSLATION_LANGUAGES[tr.lang] + "]", tr.text);
+    var trMeta = translationMetaLine(poem, tr);
+    if (trMeta) poemLines.push("— " + trMeta);
+  }
   if (s.poemPosition === "above") out = out.concat(poemLines, [""], contact);
   else out = out.concat(contact, poemLines);
   return out.join("\n");
