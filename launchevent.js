@@ -281,8 +281,39 @@ function selectPoem(list, week, shift) {
     if (!p.created_at || Date.parse(p.created_at) < cutoff) eligible.push(p);
   }
   if (!eligible.length) eligible = list.length ? list : POEMS;
+  eligible = interleaveLanguages(eligible);
   var n = eligible.length;
   return eligible[(((week + (shift || 0)) % n) + n) % n];
+}
+
+/*
+ * Mischt mehrere Sprachen gleichmässig, statt sie nacheinander abzuarbeiten.
+ * Jedes Gedicht bekommt eine Position zwischen 0 und 1 innerhalb seiner
+ * Sprache ((i + 0.5) / Anzahl); danach wird nach dieser Position sortiert.
+ * Beispiel 17 deutsche + 5 französische Gedichte: alle 3–4 Wochen ein
+ * französisches, nie mehrere Wochen am Stück dieselbe Sprache, wenn es
+ * sich vermeiden lässt.  Eine einzelne Sprache bleibt unverändert.
+ */
+var LANGUAGE_ORDER = ["de", "fr", "en", "it", "ar"];
+function interleaveLanguages(list) {
+  var groups = {}, langs = [], i;
+  for (i = 0; i < list.length; i++) {
+    var l = list[i].language || "de";
+    if (!groups[l]) { groups[l] = []; langs.push(l); }
+    groups[l].push(list[i]);
+  }
+  if (langs.length < 2) return list;
+  var items = [];
+  for (var k = 0; k < langs.length; k++) {
+    var g = groups[langs[k]];
+    var rank = LANGUAGE_ORDER.indexOf(langs[k]);
+    if (rank === -1) rank = LANGUAGE_ORDER.length;
+    for (i = 0; i < g.length; i++) items.push({ p: g[i], pos: (i + 0.5) / g.length, rank: rank });
+  }
+  items.sort(function (a, b) { return a.pos - b.pos || a.rank - b.rank; });
+  var out = [];
+  for (i = 0; i < items.length; i++) out.push(items[i].p);
+  return out;
 }
 
 function getShift() {
