@@ -293,7 +293,19 @@ function getShift() {
  * Sprachen: "de", "fr", "en".  Jede Person wählt in der Seitenleiste,
  * welche Sprachen in ihrer Signatur vorkommen dürfen.
  * ------------------------------------------------------------------ */
-var LANGUAGES = { de: "Deutsch", fr: "Français", en: "English" };
+var LANGUAGES = { de: "Deutsch", fr: "Français", en: "English", it: "Italiano", ar: "العربية" };
+var RTL_LANGUAGES = { ar: true };
+
+/* Übersetzungen: pro Gedicht optional auf Deutsch, Englisch, Französisch */
+var TRANSLATION_LANGUAGES = { de: "Übersetzung", en: "Translation", fr: "Traduction" };
+
+/* Übersetzung in der gewünschten Sprache, sonst null */
+function pickTranslation(poem, s) {
+  var lang = s.translationLang;
+  if (!lang || !TRANSLATION_LANGUAGES[lang] || lang === poem.language) return null;
+  var tr = poem.translations && poem.translations[lang];
+  return tr && String(tr).replace(/\s+$/, "") ? { lang: lang, text: String(tr).replace(/\s+$/, "") } : null;
+}
 
 function getLanguages(settings) {
   var langs = (settings || loadSettings()).languages;
@@ -339,7 +351,7 @@ function fetchPoemList(callback) {
   }
   try {
     var url = POESIE_CONFIG.supabaseUrl.replace(/\/$/, "") +
-      "/rest/v1/poems?select=id,title,author,year,epoch,text,language,created_at&active=eq.true&order=id.asc";
+      "/rest/v1/poems?select=id,title,author,year,epoch,text,language,translations,created_at&active=eq.true&order=id.asc";
     var xhr = new XMLHttpRequest();
     xhr.open("GET", url, true);
     xhr.setRequestHeader("apikey", POESIE_CONFIG.supabaseKey);
@@ -378,7 +390,7 @@ function getCurrentPoem(callback, forceRefresh) {
   var cache = null;
   try { cache = Office.context.roamingSettings.get(CACHE_KEY); } catch (e) { /* keine Settings */ }
 
-  if (!forceRefresh && isDatabaseConfigured() && cache && cache.week === week && cache.shift === shift && cache.langs === langKey && cache.poem) {
+  if (!forceRefresh && isDatabaseConfigured() && cache && cache.v === 2 && cache.week === week && cache.shift === shift && cache.langs === langKey && cache.poem) {
     callback(cache.poem, "cache");
     return;
   }
@@ -387,7 +399,7 @@ function getCurrentPoem(callback, forceRefresh) {
     if (list) {
       var poem = selectPoem(filterLanguages(list, langs), week, shift);
       try {
-        Office.context.roamingSettings.set(CACHE_KEY, { week: week, shift: shift, langs: langKey, poem: poem });
+        Office.context.roamingSettings.set(CACHE_KEY, { v: 2, week: week, shift: shift, langs: langKey, poem: poem });
         Office.context.roamingSettings.saveAsync(function () {});
       } catch (e) { /* Cache ist optional */ }
       callback(poem, "db");
@@ -410,7 +422,8 @@ var DEFAULT_SETTINGS = {
   website: "",
   disableOutlookSignature: true,
   poemPosition: "below", // "below" | "above"
-  languages: ["de"],      // Auswahl aus "de", "fr", "en"
+  languages: ["de"],      // Auswahl aus "de", "fr", "en", "it", "ar"
+  translationLang: "de",  // Übersetzung zeigen: "de" | "en" | "fr" | "" (keine)
   offset: 0
 };
 
@@ -493,12 +506,23 @@ function buildSignatureHtml(poem, s) {
     contact += "</p>";
   }
 
+  var rtl = RTL_LANGUAGES[poem.language];
+  var box = rtl
+    ? '<div dir="rtl" style="margin:14px 0;padding:8px 12px 8px 0;border-right:2px solid #c9b48a;text-align:right;color:#555;'
+    : '<div style="margin:14px 0;padding:8px 0 8px 12px;border-left:2px solid #c9b48a;color:#555;';
+  var tr = pickTranslation(poem, s);
+  var translationHtml = !tr ? "" :
+    '<p dir="ltr" style="margin:8px 0 0 0;font-size:9pt;line-height:1.5;color:#777;' + (rtl ? "text-align:right;" : "") + '">' +
+    '<span style="font-size:8pt;letter-spacing:.04em;text-transform:uppercase;color:#a8894f;">' +
+    TRANSLATION_LANGUAGES[tr.lang] + "</span><br>" +
+    escapeHtml(tr.text).replace(/\n/g, "<br>") + "</p>";
   var poemHtml =
-    '<div style="margin:14px 0;padding:8px 0 8px 12px;border-left:2px solid #c9b48a;color:#555;' + font + '">' +
+    box + font + '">' +
     '<p style="margin:0 0 6px 0;font-size:10.5pt;font-weight:bold;color:#444;">' + escapeHtml(poem.title) + "</p>" +
-    '<p style="margin:0;font-size:10pt;font-style:italic;line-height:1.45;">' +
+    '<p style="margin:0;font-size:10pt;font-style:' + (rtl ? "normal" : "italic") + ';line-height:1.6;">' +
     escapeHtml(poem.text).replace(/\n/g, "<br>") + "</p>" +
-    '<p style="margin:6px 0 0 0;font-size:8.5pt;color:#888;">— ' + escapeHtml(poemMetaLine(poem)) + "</p>" +
+    translationHtml +
+    '<p style="margin:6px 0 0 0;font-size:8.5pt;color:#888;">' + (rtl ? "" : "— ") + escapeHtml(poemMetaLine(poem)) + "</p>" +
     "</div>";
 
   var body = s.poemPosition === "above" ? poemHtml + contact : contact + poemHtml;
@@ -512,7 +536,10 @@ function buildSignatureText(poem, s) {
   var lines = buildContactLines(s);
   for (var i = 0; i < lines.length; i++) contact.push(lines[i].text);
 
-  var poemLines = ["", "~ " + poem.title + " ~", poem.text, "— " + poemMetaLine(poem)];
+  var poemLines = ["", "~ " + poem.title + " ~", poem.text];
+  var tr = pickTranslation(poem, s);
+  if (tr) poemLines.push("", "[" + TRANSLATION_LANGUAGES[tr.lang] + "]", tr.text);
+  poemLines.push("— " + poemMetaLine(poem));
   if (s.poemPosition === "above") out = out.concat(poemLines, [""], contact);
   else out = out.concat(contact, poemLines);
   return out.join("\n");

@@ -115,11 +115,11 @@
       <section class="card">
         <h2 id="formTitle">Neues Gedicht</h2>
         <label for="f_title">Titel *</label>
-        <input type="text" id="f_title">
+        <input type="text" id="f_title" dir="auto">
         <div class="three">
-          <div><label for="f_author">Autor:in</label><input type="text" id="f_author"></div>
+          <div><label for="f_author">Autor:in</label><input type="text" dir="auto" id="f_author"></div>
           <div><label for="f_year">Jahr</label><input type="text" id="f_year" placeholder="z. B. 1827"></div>
-          <div><label for="f_epoch">Epoche</label><input type="text" id="f_epoch" list="epochs_de"></div>
+          <div><label for="f_epoch">Epoche</label><input type="text" dir="auto" id="f_epoch" list="epochs_de"></div>
         </div>
         <datalist id="epochs_de">
           <option>Mittelalter</option><option>Renaissance</option><option>Barock</option><option>Aufklärung</option>
@@ -138,15 +138,38 @@
           <option>Augustan</option><option>Romanticism</option><option>American Romanticism</option><option>Victorian</option>
           <option>Pre-Raphaelite</option><option>Irish Literary Revival</option><option>Georgian poetry</option><option>Modernism</option>
         </datalist>
+        <datalist id="epochs_it">
+          <option>Duecento</option><option>Dolce stil novo</option><option>Umanesimo</option><option>Rinascimento</option>
+          <option>Barocco</option><option>Arcadia</option><option>Illuminismo</option><option>Neoclassicismo</option>
+          <option>Romanticismo</option><option>Scapigliatura</option><option>Verismo</option><option>Classicismo</option>
+          <option>Decadentismo</option><option>Crepuscolarismo</option><option>Futurismo</option>
+        </datalist>
+        <datalist id="epochs_ar">
+          <option>العصر الجاهلي</option><option>صدر الإسلام</option><option>العصر الأموي</option>
+          <option>العصر العباسي</option><option>الأدب الأندلسي</option><option>عصر النهضة</option>
+          <option>الأدب العربي الحديث</option><option>أدب المهجر</option>
+        </datalist>
         <div class="hint">Unbekanntes einfach leer lassen.</div>
         <label for="f_language">Sprache</label>
         <select id="f_language" style="padding:7px 9px;border:1px solid var(--line);border-radius:4px;font:inherit;background:#fff">
           <option value="de">Deutsch</option>
           <option value="fr">Français</option>
           <option value="en">English</option>
+          <option value="it">Italiano</option>
+          <option value="ar">العربية (Arabisch)</option>
         </select>
         <label for="f_text">Text *</label>
-        <textarea id="f_text" placeholder="Eine Zeile pro Vers, Leerzeile zwischen Strophen"></textarea>
+        <textarea id="f_text" dir="auto" placeholder="Eine Zeile pro Vers, Leerzeile zwischen Strophen"></textarea>
+        <details id="trBox" style="margin-top:12px">
+          <summary style="cursor:pointer;font-weight:600;font-size:12px">Übersetzungen (optional)</summary>
+          <div class="hint" style="margin:6px 0 2px">Erscheint unter dem Gedicht bei allen, die diese Übersetzungssprache gewählt haben. Bitte nur eigene oder gemeinfreie Übersetzungen.</div>
+          <label for="f_tr_de">Deutsch</label>
+          <textarea id="f_tr_de" dir="auto" style="min-height:90px"></textarea>
+          <label for="f_tr_en">English</label>
+          <textarea id="f_tr_en" dir="auto" style="min-height:90px"></textarea>
+          <label for="f_tr_fr">Français</label>
+          <textarea id="f_tr_fr" dir="auto" style="min-height:90px"></textarea>
+        </details>
         <div class="hint">Bitte nur gemeinfreie Texte: Verfasser:in seit über 70 Jahren verstorben oder unbekannt.</div>
         <label style="font-weight:normal;display:flex;gap:8px;align-items:center;margin-top:12px">
           <input type="checkbox" id="f_active" checked> In der Rotation verwenden
@@ -286,7 +309,7 @@
 
     async function loadPoems() {
       var r = await db.from("poems")
-        .select("id,title,author,year,epoch,text,language,active,created_at,updated_at")
+        .select("id,title,author,year,epoch,text,language,translations,active,created_at,updated_at")
         .order("id", { ascending: true });
       if (r.error) { $("msg").textContent = "Fehler beim Laden: " + r.error.message; return; }
       poems = r.data;
@@ -302,7 +325,7 @@
     // Gedicht dieser Woche je Sprache (für Signaturen mit nur einer Sprache)
     function currentPoemIds() {
       var ids = {};
-      ["de", "fr", "en"].forEach(function (l) {
+      ["de", "fr", "en", "it", "ar"].forEach(function (l) {
         var list = poems.filter(function (p) { return p.active && (p.language || "de") === l; });
         if (list.length) ids[selectPoem(list, thisWeek, 0).id] = l;
       });
@@ -326,8 +349,10 @@
         else if (nowIds[p.id]) badge = '<span class="badge b-now">diese Woche · ' + nowIds[p.id].toUpperCase() + "</span>";
         else if (Date.parse(p.created_at) >= cutoff) badge = '<span class="badge b-new">ab nächster Woche</span>';
         html += '<div class="item' + (p.id === editingId ? " sel" : "") + '" data-id="' + p.id + '">' +
-          "<div><div class=\"t\">" + escapeHtml(p.title) + "</div>" +
-          '<div class="m">' + lang.toUpperCase() + " · " + escapeHtml(poemMetaLine(p)) + "</div></div>" + badge + "</div>";
+          "<div><div class=\"t\" dir=\"auto\">" + escapeHtml(p.title) + "</div>" +
+          '<div class="m" dir="auto">' + lang.toUpperCase() + " · " + escapeHtml(poemMetaLine(p)) +
+          (p.translations && Object.keys(p.translations).length ? " · Übers. " + Object.keys(p.translations).join("/").toUpperCase() : "") +
+          "</div></div>" + badge + "</div>";
       });
       $("list").innerHTML = html || '<p class="hint">Keine Treffer.</p>';
       Array.prototype.forEach.call(document.querySelectorAll(".item"), function (el) {
@@ -344,6 +369,7 @@
         epoch: v("f_epoch"),
         text: $("f_text").value.replace(/\s+$/, "").replace(/^\s*\n/, ""),
         language: $("f_language").value,
+        translations: readTranslations(),
         active: $("f_active").checked
       };
     }
@@ -352,9 +378,12 @@
       var p = formValues();
       if (!p.title && !p.text) { $("preview").innerHTML = '<p class="hint">Erscheint, sobald du tippst.</p>'; return; }
       var s = loadSettings();
+      var trLangs = Object.keys(p.translations || {});
+      s.translationLang = trLangs.indexOf("de") !== -1 ? "de" : (trLangs[0] || "");
       s.name = "Vorname Nachname"; s.company = "Beispiel AG"; s.position = ""; s.phone = ""; s.website = "";
       $("preview").innerHTML = buildSignatureHtml({
-        title: p.title || "(Titel)", author: p.author, year: p.year, epoch: p.epoch, text: p.text || ""
+        title: p.title || "(Titel)", author: p.author, year: p.year, epoch: p.epoch, text: p.text || "", language: p.language,
+        translations: p.translations
       }, s);
     }
 
@@ -383,6 +412,7 @@
       $("f_active").checked = v.active !== false;
       $("f_language").value = v.language || "de";
       updateEpochList();
+      writeTranslations(v.translations || {});
       saveDraft();
       renderPreview();
       $("msg").textContent = "Ungespeicherter Entwurf wiederhergestellt.";
@@ -396,11 +426,27 @@
       $("f_active").checked = true;
       $("f_language").value = "de";
       updateEpochList();
+      writeTranslations({});
       $("formTitle").textContent = "Neues Gedicht";
       $("deleteBtn").classList.add("hidden");
       $("msg").textContent = "";
       renderPreview();
       renderList();
+    }
+
+    // Übersetzungsfelder lesen / füllen
+    var TR_LANGS = ["de", "en", "fr"];
+    function readTranslations() {
+      var out = {};
+      TR_LANGS.forEach(function (l) {
+        var v = $("f_tr_" + l).value.replace(/\s+$/, "").replace(/^\s*\n/, "");
+        if (v) out[l] = v;
+      });
+      return out;
+    }
+    function writeTranslations(tr) {
+      TR_LANGS.forEach(function (l) { $("f_tr_" + l).value = (tr && tr[l]) || ""; });
+      $("trBox").open = TR_LANGS.some(function (l) { return tr && tr[l]; }) || $("f_language").value === "ar";
     }
 
     // Gleiche Normalisierung wie der Index poems_text_unique in der Datenbank
@@ -423,6 +469,7 @@
       $("f_active").checked = p.active;
       $("f_language").value = p.language || "de";
       updateEpochList();
+      writeTranslations(p.translations || {});
       $("formTitle").textContent = "Gedicht bearbeiten";
       $("deleteBtn").classList.remove("hidden");
       $("msg").textContent = "Erfasst " + new Date(p.created_at).toLocaleDateString("de-CH") +
@@ -483,7 +530,7 @@
     $("newBtn").onclick = resetForm;
     $("cancelBtn").onclick = function () { editingId ? editPoem(editingId) : resetForm(); };
     $("search").oninput = renderList;
-    ["f_title", "f_author", "f_year", "f_epoch", "f_text"].forEach(function (id) {
+    ["f_title", "f_author", "f_year", "f_epoch", "f_text", "f_tr_de", "f_tr_en", "f_tr_fr"].forEach(function (id) {
       $(id).addEventListener("input", function () { renderPreview(); saveDraft(); });
     });
     $("f_active").addEventListener("change", saveDraft);
@@ -491,7 +538,11 @@
     function updateEpochList() {
       $("f_epoch").setAttribute("list", "epochs_" + ($("f_language").value || "de"));
     }
-    $("f_language").addEventListener("change", function () { updateEpochList(); saveDraft(); });
+    $("f_language").addEventListener("change", function () {
+      updateEpochList();
+      if ($("f_language").value === "ar") $("trBox").open = true;
+      saveDraft();
+    });
   </script>
 </body>
 </html>

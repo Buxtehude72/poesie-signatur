@@ -63,7 +63,16 @@
     <label class="check" style="margin-top:2px"><input type="checkbox" value="de"> Deutsch</label>
     <label class="check" style="margin-top:2px"><input type="checkbox" value="fr"> Français</label>
     <label class="check" style="margin-top:2px"><input type="checkbox" value="en"> English</label>
+    <label class="check" style="margin-top:2px"><input type="checkbox" value="it"> Italiano</label>
+    <label class="check" style="margin-top:2px"><input type="checkbox" value="ar"> العربية</label>
   </div>
+  <label for="translationLang">Übersetzung anzeigen (wo vorhanden)</label>
+  <select id="translationLang">
+    <option value="de">Deutsch</option>
+    <option value="en">English</option>
+    <option value="fr">Français</option>
+    <option value="">Keine Übersetzung</option>
+  </select>
   <label class="check"><input type="checkbox" id="disableOutlookSignature"> Normale Outlook-Signatur in neuen Mails ersetzen</label>
   <label class="check"><input type="checkbox" id="useShownPoem"> Das oben angezeigte Gedicht ab sofort als „diese Woche“ verwenden</label>
 
@@ -76,7 +85,7 @@
   <script>
     var viewOffset = 0;
     var poemList = null; // null = eingebaute Gedichte
-    var FIELDS = ["greeting", "name", "position", "company", "phone", "website", "poemPosition"];
+    var FIELDS = ["greeting", "name", "position", "company", "phone", "website", "poemPosition", "translationLang"];
 
     function $(id) { return document.getElementById(id); }
     function status(msg) { $("status").textContent = msg; }
