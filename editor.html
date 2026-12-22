@@ -560,9 +560,17 @@
       }
       await loadPoems();
       editPoem(r.data.id);
-      $("msg").textContent = Date.parse(r.data.created_at) >= weekStartMs(thisWeek)
+      var msg = Date.parse(r.data.created_at) >= weekStartMs(thisWeek)
         ? "Gespeichert ✓ – erscheint ab nächster Woche in der Rotation."
         : "Gespeichert ✓";
+      // Freundlicher Hinweis bei fremdsprachigen Gedichten ohne deutsche Übersetzung
+      if (p.language !== "de" && !(p.translations && p.translations.de)) {
+        msg += (p.translations && Object.keys(p.translations).length)
+          ? " Tipp: Eine deutsche Übersetzung fehlt noch – damit verstehen es noch mehr Leute."
+          : " Tipp: Mit einer Übersetzung (z. B. auf Deutsch) verstehen es mehr Leute. Einfach unter „Übersetzungen“ ergänzen.";
+        $("trBox").open = true;
+      }
+      $("msg").textContent = msg;
     };
 
     $("deleteBtn").onclick = async function () {
